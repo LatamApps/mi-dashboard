@@ -55,6 +55,67 @@ td,th{padding:8px;border:1px solid #555;text-align:center;}
 <h2 id="titulo"></h2>
 <div class="total" id="total">0%</div>
 
+<div style="
+background:#252525;
+padding:15px;
+border-radius:10px;
+margin:20px 0;
+text-align:center;">
+
+  <div>Hora Actual</div>
+
+  <div id="horaActual" style="
+  font-size:26px;
+  font-weight:bold;">
+    --
+  </div>
+
+  <br>
+
+  <div>Producción Esperada</div>
+
+  <div id="produccionEsperada" style="
+  font-size:40px;
+  color:#5dade2;
+  font-weight:bold;">
+    0.00%
+  </div>
+
+  <div id="estadoProduccion"
+       style="font-size:22px;font-weight:bold;">
+  </div>
+
+</div>
+
+<div id="panelCronometro" style="
+background:#252525;
+padding:15px;
+border-radius:10px;
+margin-bottom:15px;
+text-align:center;
+">
+
+  <div style="font-size:14px;">Tiempo del caso actual</div>
+
+  <div id="cronometroCaso" style="
+  font-size:50px;
+  font-weight:bold;
+  color:#ffffff;">
+    00:00
+  </div>
+
+  <div id="metaCaso" style="
+  color:#bbb;
+  margin-bottom:10px;">
+    Sin caso iniciado
+  </div>
+
+  <button onclick="iniciarCronometroCaso()">▶ Iniciar</button>
+  <button onclick="detenerCronometroCaso()">⏸ Pausar</button>
+  <button onclick="reiniciarCronometroCaso()">🔄 Reiniciar</button>
+
+</div>
+
 <button onclick="vista='personal';render()">Mi Producción</button>
 <button onclick="vista='equipo';render()">Equipo</button>
 
@@ -98,11 +159,12 @@ td,th{padding:8px;border:1px solid #555;text-align:center;}
     <thead>
       <tr>
         <th>Fecha</th>
-        <th>PID</th>
-        <th>Tipo</th>
-        <th>Status</th>
-        <th>%</th>
-        <th>Eliminar</th>
+<th>PID</th>
+<th>Tipo</th>
+<th>Tiempo</th>
+<th>Status</th>
+<th>%</th>
+<th>Eliminar</th>
       </tr>
     </thead>
     <tbody id="tablaPersonal"></tbody>
@@ -257,6 +319,9 @@ const equipos = {
 
 let registros = JSON.parse(localStorage.getItem("registros")) || [];
 let usuarioActual="", equipoActual="", vista="personal";
+let cronometroCaso = 0;
+let timerCaso = null;
+let metaCaso = 0;
 
 /* === VA === */
 let vaInicio=null,vaTimer=null;
@@ -288,6 +353,28 @@ equipo.selectedIndex = 0;
 equipo.onchange();
 
 function hoy(){return new Date().toISOString().split("T")[0];}
+
+function calcularProduccionEsperada(){
+
+  const ahora = new Date();
+
+  const inicio = new Date();
+  inicio.setHours(6,0,0,0);
+
+  const fin = new Date();
+  fin.setHours(15,0,0,0);
+
+  const jornada = fin - inicio;
+
+  const transcurrido = ahora - inicio;
+
+  if(transcurrido <= 0) return 0;
+
+  if(transcurrido >= jornada) return 100;
+
+  return (transcurrido / jornada) * 100;
+}
+``
 
 function loginUser(){
   const u = equipos[equipo.value].find(x=>x.nombre===usuario.value);
@@ -347,6 +434,51 @@ function finalizarVA(){
   render();
 }
 /* ===================== */
+function iniciarCronometroCaso(){
+
+  if(timerCaso) return;
+
+  if(!pid.value){
+    alert("Ingrese un PID primero");
+    return;
+  }
+
+  document.getElementById("metaCaso").innerText =
+    "PID: " + pid.value;
+
+  timerCaso = setInterval(()=>{
+
+    cronometroCaso++;
+
+    let mins = Math.floor(cronometroCaso/60);
+    let segs = cronometroCaso%60;
+
+    document.getElementById("cronometroCaso").innerText =
+      String(mins).padStart(2,"0") +
+      ":" +
+      String(segs).padStart(2,"0");
+
+  },1000);
+
+}
+
+function detenerCronometroCaso(){
+
+  clearInterval(timerCaso);
+  timerCaso = null;
+
+}
+
+function reiniciarCronometroCaso(){
+
+  detenerCronometroCaso();
+
+  cronometroCaso = 0;
+
+  document.getElementById("cronometroCaso").innerText =
+    "00:00";
+
+}
 
 function agregar(){
   if(!pid.value) return;
@@ -358,9 +490,14 @@ function agregar(){
     Equipo:equipoActual,
     Status:"Aproved",
     Tipo: tipo.value,
-    Porcentaje:getPorcentaje()
+    Porcentaje:getPorcentaje(),
+
+Tiempo:
+  Math.floor(cronometroCaso/60) + ":" +
+  String(cronometroCaso%60).padStart(2,"0")
   });
   pid.value="";
+reiniciarCronometroCaso();
   guardar(); render();
 }
 
@@ -423,10 +560,29 @@ function render(){
     }
   });
 
-  total.innerText=(vista==="personal"
-    ? (porUsuario[usuarioActual]||0)
-    : Object.values(porUsuario).reduce((a,b)=>a+b,0)/PERSONAS
-  ).toFixed(2)+"%";
+  let produccionReal =
+(vista==="personal"
+ ? (porUsuario[usuarioActual]||0)
+ : Object.values(porUsuario).reduce((a,b)=>a+b,0)/PERSONAS
+);
+
+total.innerText =
+produccionReal.toFixed(2)+"%";
+
+let esperado =
+calcularProduccionEsperada();
+
+let diferencia =
+produccionReal - esperado;
+
+estadoProduccion.innerHTML =
+diferencia >= 0
+? `<span style="color:#2ecc71">
++${diferencia.toFixed(2)}% Adelantado
+</span>`
+: `<span style="color:#e74c3c">
+${diferencia.toFixed(2)}% Atrasado
+</span>`;
 
   tablaPersonal.innerHTML="";
   data.filter(r=>r.Usuario===usuarioActual).forEach(r=>{
@@ -435,7 +591,9 @@ function render(){
       <td>${r.Fecha}</td>
       <td>${r.PID}</td>
       <td>${r.Tipo || "-"}</td>
-      <td>
+<td>${r.Tiempo || "00:00"}</td>
+<td>
+
         <select onchange="cambiarStatus(${r.id},this.value)">
           ${estados.map(e=>`<option ${e===r.Status?"selected":""}>${e}</option>`).join("")}
         </select>
@@ -450,6 +608,16 @@ function render(){
     tablaUsuarios.innerHTML+=`<tr><td>${u}</td><td>${porUsuario[u].toFixed(2)}%</td></tr>`;
   });
 }
+
+setInterval(()=>{
+
+  document.getElementById("horaActual").innerText =
+  new Date().toLocaleTimeString();
+
+  document.getElementById("produccionEsperada").innerText =
+  calcularProduccionEsperada().toFixed(2) + "%";
+
+},1000);
 </script>
 
 </body>
